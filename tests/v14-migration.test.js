@@ -38,7 +38,8 @@ const functionNames = [
   "unanimousNonEmptyValue", "isRecruitCardName", "normalizePaymentMethods",
   "normalizePaymentMethod", "normalizePaymentMethodDefaults", "paymentMethodDefaultsFromItem",
   "normalizePaymentMethodName", "paymentMethodNameKey", "normalizePaymentType",
-  "normalizeDebitDay", "normalizeBillingCycleMonths", "normalizeBillingStartMonth",
+  "normalizeDebitDay", "normalizeDebitScheduleType", "normalizeDebitWeek", "normalizeDebitWeekday",
+  "normalizeBillingCycleMonths", "normalizeBillingStartMonth",
   "normalizePaymentStartDate", "normalizeDateValue", "dayFromDate", "remapExistingTrashReferences",
   "uniqueMappedIds", "pushUnique", "itemDataScore", "toNumber"
 ];

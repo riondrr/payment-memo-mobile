@@ -844,14 +844,9 @@
     }
 
     .entry-fields .entry-field-debit .debit-date-control input {
-      flex: 0 0 52px;
-      width: 52px;
-      text-align: left;
-    }
-
-    .entry-fields .entry-field-debit .debit-date-control input[data-field="debitDateOverride"] {
-      flex-basis: 76px;
+      flex: 0 0 76px;
       width: 76px;
+      text-align: left;
     }
 
     .debit-period-preview {
@@ -1175,12 +1170,14 @@
       display: grid;
       gap: 10px;
       min-width: 0;
+      overflow-x: auto;
     }
 
     .payment-method-table {
       width: 100%;
+      min-width: 1040px;
       border-collapse: collapse;
-      table-layout: fixed;
+      table-layout: auto;
       background: var(--panel);
     }
 
@@ -1199,14 +1196,28 @@
     }
 
     .payment-method-table th:first-child {
-      width: 34%;
+      width: 90px;
     }
 
     .payment-method-table th:nth-child(2) {
-      width: 34%;
+      min-width: 180px;
     }
 
-    .payment-method-table input {
+    .payment-method-table th:nth-child(3),
+    .payment-method-table th:nth-child(4) {
+      min-width: 160px;
+    }
+
+    .payment-method-table th:nth-child(5) {
+      min-width: 390px;
+    }
+
+    .payment-method-table th:nth-child(6) {
+      min-width: 190px;
+    }
+
+    .payment-method-table input,
+    .payment-method-table select {
       width: 100%;
       min-width: 0;
       height: 38px;
@@ -1215,6 +1226,68 @@
       background: #fff;
       padding: 0 9px;
       color: var(--ink);
+    }
+
+    .debit-schedule-editor {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .payment-method-table .debit-schedule-type {
+      width: 118px;
+    }
+
+    .payment-method-table .debit-day-input {
+      width: 68px;
+      flex: 0 0 68px;
+    }
+
+    .payment-method-table .debit-week-input {
+      width: 88px;
+      flex: 0 0 88px;
+    }
+
+    .payment-method-table .debit-weekday-input {
+      width: 74px;
+      flex: 0 0 74px;
+    }
+
+    .debit-day-suffix {
+      margin-left: -3px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .weekend-shift-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      border: 1px solid #cfc5b7;
+      border-radius: 999px;
+      background: #fff;
+      color: var(--muted);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .weekend-shift-toggle[aria-checked="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .debit-schedule-preview {
+      flex: 1 0 100%;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
     }
 
     .payment-method-table input::placeholder {
@@ -1453,10 +1526,18 @@
         background: #111a22;
       }
 
-      .payment-method-table input {
+      .payment-method-table input,
+      .payment-method-table select,
+      .weekend-shift-toggle {
         border-color: #4a5e6c;
         background: #0c141b;
         color: #f1f6f9;
+      }
+
+      .weekend-shift-toggle[aria-checked="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent);
       }
 
       .payment-method-table input::placeholder {
@@ -1499,9 +1580,14 @@
     }
 
     @media (max-width: 600px) {
+      .payment-method-list {
+        overflow-x: visible;
+      }
+
       .payment-method-table,
       .payment-method-table tbody {
         display: block;
+        min-width: 0;
       }
 
       .payment-method-table thead {
@@ -1540,6 +1626,10 @@
       }
 
       .payment-method-table td:first-child {
+        grid-column: 1 / -1;
+      }
+
+      .payment-method-table td[data-label="引き落とし日"] {
         grid-column: 1 / -1;
       }
 
@@ -1805,7 +1895,7 @@
       <h2>カード・引落一覧</h2>
       <button class="icon-button" id="closePaymentMethodsSheetButton" type="button" title="閉じる" aria-label="カード・引落一覧を閉じる">×</button>
     </div>
-    <p class="payment-method-list-help">ここで変更すると、そのカード・引落のすべての年月に反映します。口座の空欄は未設定として扱います。開始日は「2026-06」または「2026-06-15」の形式で入力できます。</p>
+    <p class="payment-method-list-help">ここで変更すると、そのカード・引落のすべての年月に反映します。引き落とし日は「日付」または「○週○曜日」で設定でき、「土日なら週明け」がオンの場合は次の月曜日へ移動します。口座の空欄は未設定として扱い、開始日は「2026-06」または「2026-06-15」の形式で入力できます。</p>
     <p class="form-error" id="paymentMethodsError" role="alert"></p>
     <div class="payment-method-list" id="paymentMethodList"></div>
     <button class="primary" id="addPaymentMethodFromListButton" type="button">カード・引落を追加</button>
@@ -1855,7 +1945,7 @@
     };
 
     const storageKey = "notion-payment-notes-v1";
-    const currentSchemaVersion = 16;
+    const currentSchemaVersion = 17;
     const config = window.APP_CONFIG || {};
     const syncTable = config.supabaseStateTable || "user_states";
     let activeStorageKey = storageKey;
@@ -2499,20 +2589,31 @@
         debitAccount: String(source.debitAccount || unassignedAccount).trim() || unassignedAccount,
         paymentType,
         paymentMethod: paymentType === "card" ? String(source.paymentMethod || "").trim() : "",
+        debitScheduleType: normalizeDebitScheduleType(source.debitScheduleType),
         debitDay: normalizeDebitDay(source.debitDay),
+        debitWeek: normalizeDebitWeek(source.debitWeek),
+        debitWeekday: normalizeDebitWeekday(source.debitWeekday),
+        moveWeekendToMonday: Boolean(source.moveWeekendToMonday),
         billingCycleMonths: normalizeBillingCycleMonths(source.billingCycleMonths),
         billingStartMonth: normalizeBillingStartMonth(source.billingStartMonth, seed.activeMonth)
       };
     }
 
-    function paymentMethodDefaultsFromItem(item, monthId) {
+    function paymentMethodDefaultsFromItem(item, monthId, existingDefaults = null) {
+      const existing = existingDefaults ? normalizePaymentMethodDefaults(existingDefaults) : null;
       return normalizePaymentMethodDefaults({
         debitAccount: item.debitAccount,
         paymentType: item.paymentType,
         paymentMethod: item.paymentMethod,
-        debitDay: item.debitDateOverride
-          ? item.debitDay
-          : dayFromDate(item.debitDate) || item.debitDay,
+        debitScheduleType: existing?.debitScheduleType || "day",
+        debitDay: existing
+          ? existing.debitDay
+          : item.debitDateOverride
+            ? item.debitDay
+            : dayFromDate(item.debitDate) || item.debitDay,
+        debitWeek: existing?.debitWeek,
+        debitWeekday: existing?.debitWeekday,
+        moveWeekendToMonday: existing?.moveWeekendToMonday,
         billingCycleMonths: item.billingCycleMonths,
         billingStartMonth: normalizeBillingStartMonth(item.billingStartMonth, monthId)
       });
@@ -2574,13 +2675,17 @@
     }
 
     function createItemFromPaymentMethod(method, targetMonthId, template = null, sourceMonthId = "") {
+      const defaults = normalizePaymentMethodDefaults(method.defaults);
+      const debitDate = debitDateFromSchedule(targetMonthId, defaults);
       if (template) {
         const copied = copyItemForMonth(template, targetMonthId, sourceMonthId);
         copied.seriesId = method.id;
         copied.content = method.name;
+        copied.debitDate = debitDate;
+        copied.debitDay = dayFromDate(debitDate) || (defaults.debitScheduleType === "day" ? defaults.debitDay : null);
+        copied.debitDateOverride = false;
         return copied;
       }
-      const defaults = normalizePaymentMethodDefaults(method.defaults);
       return normalizeItem({
         id: crypto.randomUUID(),
         seriesId: method.id,
@@ -2589,13 +2694,25 @@
         paymentMethod: defaults.paymentMethod,
         content: method.name,
         amount: "",
-        debitDay: defaults.debitDay,
-        debitDate: dateFromMonthAndDay(targetMonthId, defaults.debitDay),
+        debitDay: dayFromDate(debitDate) || (defaults.debitScheduleType === "day" ? defaults.debitDay : null),
+        debitDate,
         billingCycleMonths: defaults.billingCycleMonths,
         billingStartMonth: defaults.billingStartMonth,
         note: "",
         paid: false
       }, targetMonthId);
+    }
+
+    function applyPaymentMethodDebitSchedule(method, months = state.months) {
+      const defaults = normalizePaymentMethodDefaults(method.defaults);
+      method.defaults = defaults;
+      months.forEach(month => month.items.forEach(item => {
+        if (String(item.seriesId || item.id) !== method.id) return;
+        const debitDate = debitDateFromSchedule(month.id, defaults);
+        item.debitDate = debitDate;
+        item.debitDay = dayFromDate(debitDate) || (defaults.debitScheduleType === "day" ? defaults.debitDay : null);
+        item.debitDateOverride = false;
+      }));
     }
 
     function closestPaymentItem(methodId, targetMonthId, months) {
@@ -2848,6 +2965,21 @@
       return Number.isInteger(number) && number >= 1 && number <= 31 ? number : null;
     }
 
+    function normalizeDebitScheduleType(value) {
+      return value === "weekday" ? "weekday" : "day";
+    }
+
+    function normalizeDebitWeek(value) {
+      if (value === "last") return "last";
+      const number = Number(value);
+      return Number.isInteger(number) && number >= 1 && number <= 4 ? number : 1;
+    }
+
+    function normalizeDebitWeekday(value) {
+      const number = Number(value);
+      return Number.isInteger(number) && number >= 0 && number <= 6 ? number : 1;
+    }
+
     function normalizeMonthStartDay(value) {
       const number = Number(value);
       return Number.isInteger(number) && number >= 1 && number <= 31 ? number : 1;
@@ -2880,6 +3012,43 @@
       const month = Number(match[2]);
       const lastDay = new Date(year, month, 0).getDate();
       return `${year}-${String(month).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+    }
+
+    function dateFromMonthWeekday(monthId, weekValue, weekdayValue) {
+      const match = /^(\d{4})-(\d{2})$/.exec(String(monthId || ""));
+      if (!match) return "";
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const week = normalizeDebitWeek(weekValue);
+      const weekday = normalizeDebitWeekday(weekdayValue);
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+      if (week === "last") {
+        const lastWeekday = new Date(Date.UTC(year, month - 1, lastDay)).getUTCDay();
+        return dateFromParts(year, month, lastDay - ((lastWeekday - weekday + 7) % 7));
+      }
+
+      const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+      const day = 1 + ((weekday - firstWeekday + 7) % 7) + (week - 1) * 7;
+      return day <= lastDay ? dateFromParts(year, month, day) : "";
+    }
+
+    function moveWeekendDateToMonday(value) {
+      const date = normalizeDateValue(value);
+      if (!date) return "";
+      const [year, month, day] = date.split("-").map(Number);
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+      if (weekday === 6) return addDaysToDate(date, 2);
+      if (weekday === 0) return addDaysToDate(date, 1);
+      return date;
+    }
+
+    function debitDateFromSchedule(monthId, value = {}) {
+      const source = value && typeof value === "object" ? value : {};
+      const debitDate = normalizeDebitScheduleType(source.debitScheduleType) === "weekday"
+        ? dateFromMonthWeekday(monthId, source.debitWeek, source.debitWeekday)
+        : dateFromMonthAndDay(monthId, source.debitDay);
+      return source.moveWeekendToMonday ? moveWeekendDateToMonday(debitDate) : debitDate;
     }
 
     function normalizeDebitDate(item, monthId) {
@@ -3784,8 +3953,9 @@
       const purposeName = paymentLinePurposeName(item);
       const billingCycleMonths = normalizeBillingCycleMonths(item.billingCycleMonths);
       const debitDate = item.debitDate || dateFromMonthAndDay(monthId, item.debitDay);
-      const debitDateOverride = Boolean(item.debitDateOverride);
-      const debitInputLabel = debitDateOverride ? formatMonthDayLabel(debitDate) : formatDebitDayLabel(debitDate);
+      const debitInputLabel = formatMonthDayLabel(debitDate);
+      const methodDefaults = normalizePaymentMethodDefaults(paymentMethodForItem(item)?.defaults);
+      const scheduledDebitDate = debitDateFromSchedule(monthId, methodDefaults);
       const debitPreview = debitMonthPreviewLabel(debitDate, state.monthStartDay, monthId);
       const usagePeriodStartLabel = formatMonthDayLabel(item.usagePeriodStart);
       const usagePeriodEndLabel = formatMonthDayLabel(item.usagePeriodEnd);
@@ -3831,10 +4001,10 @@
             <div class="field entry-field-debit">
               <div class="entry-field-label-row">
                 <label>引落とし日</label>
-                <button class="inline-action" type="button" data-action="toggle-debit-date-override">${debitDateOverride ? "日だけの指定に戻す" : "今回だけ月日を指定"}</button>
+                <button class="inline-action" type="button" data-action="apply-debit-schedule" title="カード・引落一覧の設定をこの月へ反映" ${scheduledDebitDate ? "" : "disabled"}>一覧の設定を反映</button>
               </div>
               <div class="debit-date-control">
-                <input inputmode="numeric" maxlength="${debitDateOverride ? "5" : "2"}" ${debitDateOverride ? 'placeholder="月/日" data-month-day' : 'pattern="[0-9]*"'} value="${escapeAttr(debitInputLabel)}" data-field="${debitDateOverride ? "debitDateOverride" : "debitDate"}" aria-label="${debitDateOverride ? "今回だけの引落月日" : "通常の引落日"}">
+                <input inputmode="numeric" maxlength="5" placeholder="月/日" data-month-day value="${escapeAttr(debitInputLabel)}" data-field="debitDate" aria-label="この月の引落月日">
                 <button class="inline-action" type="button" data-action="previous-debit-date" title="前回の引落日を反映" ${inheritedDebitDate ? "" : "disabled"}>前回と同じ日</button>
                 <div class="debit-period-preview" aria-live="polite">${escapeHtml(debitPreview)}</div>
               </div>
@@ -3872,17 +4042,15 @@
         if (!date) return;
         item.debitDate = date;
         item.debitDay = dayFromDate(date);
-        item.debitDateOverride = false;
+        item.debitDateOverride = true;
         persist();
         render();
       });
-      article.querySelector("[data-action='toggle-debit-date-override']").addEventListener("click", () => {
-        item.debitDateOverride = !item.debitDateOverride;
-        if (item.debitDateOverride) {
-          item.debitDate = item.debitDate || dateFromMonthAndDay(monthId, item.debitDay);
-        } else {
-          item.debitDate = dateFromMonthAndDay(monthId, item.debitDay);
-        }
+      article.querySelector("[data-action='apply-debit-schedule']").addEventListener("click", () => {
+        if (!scheduledDebitDate) return;
+        item.debitDate = scheduledDebitDate;
+        item.debitDay = dayFromDate(scheduledDebitDate);
+        item.debitDateOverride = false;
         persist();
         render();
       });
@@ -3909,12 +4077,10 @@
         if (control.hasAttribute("data-month-day")) {
           control.addEventListener("input", formatMonthDayControl);
         }
-        if (control.dataset.field === "debitDate" || control.dataset.field === "debitDateOverride") {
+        if (control.dataset.field === "debitDate") {
           control.addEventListener("input", () => {
             const preview = article.querySelector(".debit-period-preview");
-            const date = control.dataset.field === "debitDateOverride"
-              ? debitDateFromMonthDay(control.value, monthId)
-              : dateFromMonthAndDay(monthId, normalizeDebitDay(control.value));
+            const date = debitDateFromMonthDay(control.value, monthId);
             preview.textContent = date === null
               ? "月日を正しく入力してください"
               : debitMonthPreviewLabel(date, state.monthStartDay, monthId);
@@ -3953,17 +4119,10 @@
         return;
       }
       if (field === "debitDate") {
-        const debitDay = normalizeDebitDay(text);
-        if (text && debitDay === null) return;
-        item.debitDay = debitDay;
-        item.debitDate = debitDay ? dateFromMonthAndDay(monthId, debitDay) : "";
-        item.debitDateOverride = false;
-        return;
-      }
-      if (field === "debitDateOverride") {
         const debitDate = debitDateFromMonthDay(text, monthId);
         if (debitDate === null) return;
         item.debitDate = debitDate;
+        item.debitDay = dayFromDate(debitDate);
         item.debitDateOverride = Boolean(debitDate);
         return;
       }
@@ -4503,7 +4662,7 @@
       accountValues().forEach(account => accountOptions.appendChild(new Option(account, account)));
       const table = document.createElement("table");
       table.className = "payment-method-table";
-      table.innerHTML = "<thead><tr><th>種別</th><th>カード・引落</th><th>用途</th><th>引落口座</th><th>作成日・加入日</th></tr></thead><tbody></tbody>";
+      table.innerHTML = "<thead><tr><th>種別</th><th>カード・引落</th><th>用途</th><th>引落口座</th><th>引き落とし日</th><th>作成日・加入日</th></tr></thead><tbody></tbody>";
       const body = table.querySelector("tbody");
       state.paymentMethods.slice().sort((a, b) => {
         const rank = orderRank(state.sortOrder.series, a.id) - orderRank(state.sortOrder.series, b.id);
@@ -4514,14 +4673,46 @@
         const debitAccount = defaults.debitAccount;
         const isCard = defaults.paymentType === "card";
         const lineName = isCard ? defaults.paymentMethod : method.name;
+        const debitDate = debitDateFromSchedule(state.activeMonth, defaults);
+        const scheduleTypeOptions = [
+          ["day", "日付"],
+          ["weekday", "○週○曜日"]
+        ].map(([value, label]) => `<option value="${value}" ${defaults.debitScheduleType === value ? "selected" : ""}>${label}</option>`).join("");
+        const debitWeekOptions = [
+          [1, "第1週"],
+          [2, "第2週"],
+          [3, "第3週"],
+          [4, "第4週"],
+          ["last", "最終週"]
+        ].map(([value, label]) => `<option value="${value}" ${String(defaults.debitWeek) === String(value) ? "selected" : ""}>${label}</option>`).join("");
+        const debitWeekdayOptions = ["日", "月", "火", "水", "木", "金", "土"]
+          .map((label, value) => `<option value="${value}" ${defaults.debitWeekday === value ? "selected" : ""}>${label}曜日</option>`).join("");
+        const scheduleValueControl = defaults.debitScheduleType === "weekday"
+          ? `<select class="debit-week-input" data-master-field="debitWeek" aria-label="${escapeAttr(lineName)}の引き落とし週">${debitWeekOptions}</select>
+             <select class="debit-weekday-input" data-master-field="debitWeekday" aria-label="${escapeAttr(lineName)}の引き落とし曜日">${debitWeekdayOptions}</select>`
+          : `<input class="debit-day-input" type="number" inputmode="numeric" min="1" max="31" step="1" value="${defaults.debitDay || ""}" data-master-field="debitDay" placeholder="例: 27" aria-label="${escapeAttr(lineName)}の引き落とし日"><span class="debit-day-suffix">日</span>`;
         row.innerHTML = `
           <td data-label="種別">${isCard ? "カード" : "直接引落"}</td>
           <td data-label="カード・引落"><input value="${escapeAttr(lineName)}" data-master-field="${isCard ? "paymentMethod" : "name"}" aria-label="${isCard ? "カード名" : "引落名"}"></td>
           <td data-label="用途">${isCard ? `<input value="${escapeAttr(method.name)}" data-master-field="name" aria-label="${escapeAttr(lineName)}の用途">` : "—"}</td>
           <td data-label="引落口座"><input value="${escapeAttr(debitAccount === unassignedAccount ? "" : debitAccount)}" data-master-field="debitAccount" list="${accountOptionsId}" placeholder="未設定" aria-label="${escapeAttr(lineName)}の引落口座"></td>
+          <td data-label="引き落とし日">
+            <div class="debit-schedule-editor">
+              <select class="debit-schedule-type" data-master-field="debitScheduleType" aria-label="${escapeAttr(lineName)}の引き落とし日の設定方法">${scheduleTypeOptions}</select>
+              ${scheduleValueControl}
+              <button class="weekend-shift-toggle" type="button" role="switch" aria-checked="${String(defaults.moveWeekendToMonday)}" data-master-toggle="moveWeekendToMonday">土日なら週明け: ${defaults.moveWeekendToMonday ? "オン" : "オフ"}</button>
+              <span class="debit-schedule-preview">${debitDate ? `${escapeHtml(formatMonthLabel(state.activeMonth))}: ${escapeHtml(formatMonthDayLabel(debitDate))}` : "引き落とし日未設定"}</span>
+            </div>
+          </td>
           <td data-label="作成日・加入日"><input value="${escapeAttr(method.startDate)}" data-master-field="startDate" inputmode="numeric" placeholder="YYYY-MM / YYYY-MM-DD" aria-label="${escapeAttr(lineName)}の作成日・加入日"></td>`;
         row.querySelectorAll("[data-master-field]").forEach(control => {
           control.addEventListener("change", () => commitPaymentMethodListEdit(method, control));
+        });
+        row.querySelector("[data-master-toggle='moveWeekendToMonday']").addEventListener("click", () => {
+          method.defaults = { ...defaults, moveWeekendToMonday: !defaults.moveWeekendToMonday };
+          applyPaymentMethodDebitSchedule(method);
+          persist();
+          render();
         });
         body.appendChild(row);
       });
@@ -4530,7 +4721,7 @@
 
     function commitPaymentMethodListEdit(method, control) {
       const field = control.dataset.masterField;
-      const value = control.value.trim();
+      const value = String(control.value || "").trim();
       paymentMethodsError.textContent = "";
       paymentMethodsError.classList.remove("show");
       control.setAttribute("aria-invalid", "false");
@@ -4558,6 +4749,12 @@
         paymentMethodsError.classList.add("show");
         return;
       }
+      if (field === "debitDay" && value && normalizeDebitDay(value) === null) {
+        control.setAttribute("aria-invalid", "true");
+        paymentMethodsError.textContent = "引き落とし日は1〜31の整数で入力してください。";
+        paymentMethodsError.classList.add("show");
+        return;
+      }
       if (field === "name") {
         method.name = value;
         syncAllPaymentMethodNames(state.paymentMethods, state.months);
@@ -4569,6 +4766,18 @@
       } else if (field === "debitAccount") {
         const debitAccount = applyDebitAccountChange(method.id, state.activeMonth, value, "all");
         control.value = debitAccount === unassignedAccount ? "" : debitAccount;
+      } else if (field === "debitScheduleType") {
+        method.defaults = { ...defaults, debitScheduleType: normalizeDebitScheduleType(value) };
+        applyPaymentMethodDebitSchedule(method);
+      } else if (field === "debitDay") {
+        method.defaults = { ...defaults, debitDay: normalizeDebitDay(value) };
+        applyPaymentMethodDebitSchedule(method);
+      } else if (field === "debitWeek") {
+        method.defaults = { ...defaults, debitWeek: normalizeDebitWeek(value) };
+        applyPaymentMethodDebitSchedule(method);
+      } else if (field === "debitWeekday") {
+        method.defaults = { ...defaults, debitWeekday: normalizeDebitWeekday(value) };
+        applyPaymentMethodDebitSchedule(method);
       } else {
         method.startDate = normalizePaymentStartDate(value);
       }
@@ -4763,6 +4972,7 @@
     function commitExistingEntryEdit(item, payload, paymentStartDate, monthId, accountScope = "") {
       const seriesId = String(item.seriesId || item.id);
       let method = paymentMethodForItem(item);
+      const hadMethod = Boolean(method);
       const previousDefaults = normalizePaymentMethodDefaults(method?.defaults);
       Object.assign(item, { seriesId }, payload);
       if (!method) {
@@ -4771,7 +4981,7 @@
       }
       method.name = payload.content;
       method.startDate = normalizePaymentStartDate(paymentStartDate);
-      method.defaults = paymentMethodDefaultsFromItem(item, monthId);
+      method.defaults = paymentMethodDefaultsFromItem(item, monthId, hadMethod ? previousDefaults : null);
       state.months.forEach(month => month.items.forEach(entry => {
         if (String(entry.seriesId || entry.id) !== seriesId) return;
         entry.paymentType = payload.paymentType;

@@ -118,8 +118,9 @@ assert.match(html, /id="monthStartDayInput"[^>]*min="1"[^>]*max="31"/);
 assert.match(html, /state\.monthStartDay = value/);
 assert.match(html, /entriesForMonthPeriod\(month\.id\)/);
 assert.match(html, /集計期間/);
-assert.match(html, /今回だけ月日を指定/);
+assert.match(html, /data-field="debitDate" aria-label="この月の引落月日"/);
+assert.match(html, /一覧の設定を反映/);
 assert.match(html, /この明細は\$\{displayMonth\}分に表示されます/);
-assert.match(html, /const currentSchemaVersion = 16/);
+assert.match(html, /const currentSchemaVersion = 17/);
 
 console.log("month boundary tests passed");
