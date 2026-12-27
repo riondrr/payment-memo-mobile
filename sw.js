@@ -1,4 +1,4 @@
-const cacheName = "payment-notes-v37";
+const cacheName = "payment-notes-v39";
 const assets = ["/", "/index.html", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", event => {
@@ -18,6 +18,8 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
+  // 広告など外部サイトへのリクエストにアプリのキャッシュや代替HTMLを返さない。
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith("/app-config.js")) {
     event.respondWith(fetch(event.request));
     return;

@@ -54,10 +54,8 @@ window.APP_CONFIG = {
   supabaseRedirectUrl: "https://YOUR_PROJECT.pages.dev",
   cloudSyncEnabled: true,
   webAdsEnabled: false,
-  webAdsProvider: "adsense",
-  adsensePublisherId: "",
-  adsenseBannerSlotId: "",
-  adsenseNonPersonalizedAds: true,
+  webAdsProvider: "ninja-admax",
+  ninjaAdMaxBannerId: "",
   nativeBannerAdsEnabled: false,
   nativeBannerAdsProvider: "admob",
   nativeRewardedVideoEnabled: false,
@@ -72,10 +70,9 @@ Securityでユーザーごとのデータを保護します。service role key�
 リポジトリへ入れないでください。メールアドレスは公開設定に入れず、各ユーザーが
 ログイン時に自分で入力します。
 
-AdSenseを使う場合は、`ADSENSE_SETUP.md`の手順で審査と広告ユニット作成を
-済ませてから、`webAdsEnabled`を`true`にし、`adsensePublisherId`と
-`adsenseBannerSlotId`を入力します。IDが空の間やローカル実行中は広告リクエスト
-を出さないため、申請前の開発でも安全に使えます。
+忍者AdMaxを使う場合は、[広告の設定手順](NINJA_ADMAX_SETUP.md)に沿って
+`ninjaAdMaxBannerId`を入力し、`webAdsEnabled`を`true`にします。
+実広告は指定した本番URLでのみ読み込みます。ローカルでは `http://localhost:4173/?ad=mock` で模擬広告を確認できます。
 
 ## 3. ローカルで試す
 

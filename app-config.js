@@ -5,10 +5,8 @@ window.APP_CONFIG = {
   supabaseRedirectUrl: "https://payment-memo-mobile.pages.dev",
   cloudSyncEnabled: true,
   webAdsEnabled: true,
-  webAdsProvider: "adsense",
-  adsensePublisherId: "ca-pub-1543429251370681",
-  adsenseBannerSlotId: "3718834833",
-  adsenseNonPersonalizedAds: true,
+  webAdsProvider: "ninja-admax",
+  ninjaAdMaxBannerId: "997754c156923bebb28f7dd863bf3319", // 320×50のインライン広告枠
   nativeBannerAdsEnabled: false,
   nativeBannerAdsProvider: "admob",
   nativeRewardedVideoEnabled: false,

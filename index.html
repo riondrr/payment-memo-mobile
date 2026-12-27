@@ -1388,24 +1388,31 @@
     }
 
     .ad-slot {
-      position: sticky;
-      bottom: 0;
-      display: none;
-      min-height: 50px;
-      margin: 16px -16px calc(-1 * max(24px, env(safe-area-inset-bottom)));
-      padding: 8px 0 env(safe-area-inset-bottom);
-      background: #fff;
-      border-top: 1px solid var(--line);
+      margin-inline: calc(env(safe-area-inset-left) - 16px) calc(env(safe-area-inset-right) - 16px);
+      text-align: center;
+      line-height: 0;
     }
 
-    .ad-slot.ready {
-      display: grid;
-      place-items: center;
+    /* 配信待ちの間も子要素の実寸を計測できるようにする。 */
+    .ad-slot:not(.ready) {
+      height: 0;
+      overflow: hidden;
     }
 
-    .ad-slot .adsbygoogle {
-      width: 100%;
-      min-height: 50px;
+    .ad-slot.ready::before {
+      content: "広告";
+      display: block;
+      padding-top: 16px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 18px;
+    }
+
+    .ad-banner {
+      width: min(320px, 100%);
+      height: 50px;
+      margin-inline: auto;
+      font-size: 0;
     }
 
     .scrim {
@@ -1684,7 +1691,8 @@
   </style>
 </head>
 <body>
-  <main class="app">
+  <div class="app">
+  <main>
     <header class="topbar">
       <div class="title-block">
         <p class="eyebrow">Monthly payments</p>
@@ -1744,7 +1752,6 @@
       <section class="list" id="entryList" aria-live="polite"></section>
     </div>
     <section class="calendar" id="calendarView" aria-label="支払いカレンダー" hidden></section>
-    <aside class="ad-slot" id="adSlot" aria-label="広告"></aside>
   </main>
 
   <input id="importInput" type="file" accept="application/json" hidden>
@@ -2034,7 +2041,6 @@
     const customBillingCycleInput = document.getElementById("customBillingCycleInput");
     const noteInput = document.getElementById("noteInput");
     const entryError = document.getElementById("entryError");
-    const adSlot = document.getElementById("adSlot");
 
     document.getElementById("addEntryButton").addEventListener("click", () => openSheet());
     document.getElementById("addMonthButton").addEventListener("click", openMonthSheet);
@@ -2089,9 +2095,12 @@
     syncNowButton.addEventListener("click", () => syncState());
 
     render();
+    // 認証処理でURLが書き換わる前に判定し、コードやトークン自体は保持しない。
+    const adOrigin = "https://payment-memo-mobile.pages.dev";
+    const adPageUrls = [adOrigin + "/", adOrigin + "/index.html"];
+    const startedOnAdPage = adPageUrls.includes(location.href);
     setupCloudSync();
     renderIntegrationStatus();
-    setupWebAds();
 
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
       navigator.serviceWorker.register("/sw.js").catch(error => console.warn(error));
@@ -5494,68 +5503,6 @@
       syncNowButton.disabled = !configured || !connected;
     }
 
-    function setupWebAds() {
-      adSlot.classList.remove("ready");
-      adSlot.replaceChildren();
-
-      if (!isWebAdsConfigured()) return;
-
-      const publisherId = String(config.adsensePublisherId || "").trim();
-      const slotId = String(config.adsenseBannerSlotId || "").trim();
-      window.adsbygoogle = window.adsbygoogle || [];
-
-      if (config.adsenseNonPersonalizedAds !== false) {
-        window.adsbygoogle.requestNonPersonalizedAds = 1;
-      }
-
-      const banner = document.createElement("ins");
-      banner.className = "adsbygoogle";
-      banner.style.display = "block";
-      banner.setAttribute("data-ad-client", publisherId);
-      banner.setAttribute("data-ad-slot", slotId);
-      banner.setAttribute("data-ad-format", "auto");
-      banner.setAttribute("data-full-width-responsive", "true");
-      adSlot.appendChild(banner);
-      adSlot.classList.add("ready");
-      loadAdsenseScript(publisherId);
-
-      try {
-        window.adsbygoogle.push({});
-      } catch (error) {
-        console.warn(error);
-      }
-    }
-
-    function isWebAdsConfigured() {
-      return Boolean(
-        config.webAdsEnabled &&
-        config.webAdsProvider === "adsense" &&
-        String(config.adsensePublisherId || "").trim() &&
-        String(config.adsenseBannerSlotId || "").trim() &&
-        !isLocalAdHost()
-      );
-    }
-
-    function isLocalAdHost() {
-      return location.protocol === "file:" ||
-        location.hostname === "localhost" ||
-        location.hostname === "127.0.0.1" ||
-        location.hostname === "0.0.0.0" ||
-        location.hostname === "::1";
-    }
-
-    function loadAdsenseScript(publisherId) {
-      const scriptId = "adsense-script";
-      if (document.getElementById(scriptId)) return;
-
-      const script = document.createElement("script");
-      script.id = scriptId;
-      script.async = true;
-      script.crossOrigin = "anonymous";
-      script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(publisherId)}`;
-      document.head.appendChild(script);
-    }
-
     function formatDateTime(value) {
       if (!value) return "";
       return new Intl.DateTimeFormat("ja-JP", {
@@ -5648,5 +5595,85 @@
       return escapeHtml(value).replace(/`/g, "&#96;");
     }
   </script>
+
+  <aside class="ad-slot" id="adSlot" aria-label="広告" inert>
+    <div class="ad-banner">
+      <script>
+        // 同期タグの出力位置。アプリの描画・イベント登録後、HTML解析中に一度だけ実行する。
+        setupWebAds(document.currentScript.parentElement);
+
+        function setupWebAds(banner) {
+          const slot = banner.parentElement;
+          const mock = location.origin !== adOrigin && location.search === "?ad=mock";
+          const id = config.ninjaAdMaxBannerId;
+          if (slot.dataset.started || document.readyState !== "loading" ||
+              !config.webAdsEnabled || config.webAdsProvider !== "ninja-admax" ||
+              !/^[a-f0-9]{32}$/i.test(id) || !navigator.onLine || slot.clientWidth < 320) return;
+          if (!mock && !(startedOnAdPage && adPageUrls.includes(location.href))) return;
+          slot.dataset.started = "true";
+          const src = "https://adm.shinobi.jp/s/" + id;
+
+          function isBanner(element) {
+            const rect = element.getBoundingClientRect();
+            if (rect.width !== 320 || rect.height !== 50) return false;
+            for (let node = element; node !== slot; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (style.visibility !== "visible" || style.opacity === "0" || style.display === "none") return false;
+            }
+            if (element.tagName === "IMG") return element.complete && element.naturalWidth > 0;
+            // 別オリジンのフレーム内部にはアクセスしない。
+            const frameUrl = element.getAttribute("src")?.trim();
+            return element.hasAttribute("srcdoc")
+              ? Boolean(element.srcdoc.trim())
+              : Boolean(frameUrl && frameUrl !== "about:blank");
+          }
+
+          function update() {
+            const visible = navigator.onLine && slot.clientWidth >= 320 &&
+              Array.from(banner.querySelectorAll("iframe, img")).some(isBanner);
+            slot.classList.toggle("ready", visible);
+            slot.inert = !visible;
+          }
+
+          const sizes = new ResizeObserver(update);
+          function observeContent() {
+            sizes.disconnect();
+            // 高さが切り替わる外枠を監視すると再通知が発生するため、内側の幅を監視する。
+            sizes.observe(banner);
+            banner.querySelectorAll("iframe, img").forEach(element => sizes.observe(element));
+            update();
+          }
+          const changes = new MutationObserver(observeContent);
+          changes.observe(banner, { childList: true, subtree: true, attributes: true });
+          observeContent();
+          banner.addEventListener("load", update, true);
+          window.addEventListener("offline", update);
+          window.addEventListener("online", update);
+          window.addEventListener("pageshow", update);
+          banner.addEventListener("error", event => {
+            if (event.target.tagName === "SCRIPT" && event.target.src === src) {
+              changes.disconnect();
+              sizes.disconnect();
+              slot.hidden = true;
+            } else {
+              update();
+            }
+          }, true);
+
+          if (mock) {
+            const frame = document.createElement("iframe");
+            frame.title = "模擬広告";
+            frame.style.cssText = "width:320px;height:50px;border:0";
+            frame.srcdoc = '<body style="margin:0;text-align:center;background:#dff2ff;color:#1976b9;font:14px/50px sans-serif">模擬広告　320 × 50</body>';
+            banner.appendChild(frame);
+            return;
+          }
+          // 静的配信のため、許可したURLでのみ解析中のHTMLに発行済みの同期タグを出力する。
+          document.write(`<!-- admax -->\n<script src="${src}"><\/script>\n<!-- admax -->`);
+        }
+      </script>
+    </div>
+  </aside>
+  </div>
 </body>
 </html>
