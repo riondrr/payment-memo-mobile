@@ -5612,6 +5612,14 @@
           if (!mock && !(startedOnAdPage && adPageUrls.includes(location.href))) return;
           slot.dataset.started = "true";
 
+          // AdMax は src のない iframe に HTML を直接書き込むことがある。
+          // その場合だけ、同一オリジンで参照できる文書の表示要素を確認する。
+          function isInlineFrame(frame) {
+            if (frame.tagName !== "IFRAME" || frame.hasAttribute("srcdoc")) return false;
+            const url = frame.getAttribute("src")?.trim();
+            return !url || url === "about:blank";
+          }
+
           function isBanner(element) {
             const rect = element.getBoundingClientRect();
             if (rect.width !== 320 || rect.height !== 50) return false;
@@ -5620,11 +5628,16 @@
               if (style.visibility !== "visible" || style.opacity === "0" || style.display === "none") return false;
             }
             if (element.tagName === "IMG") return element.complete && element.naturalWidth > 0;
-            // 別オリジンのフレーム内部にはアクセスしない。
-            const frameUrl = element.getAttribute("src")?.trim();
-            return element.hasAttribute("srcdoc")
-              ? Boolean(element.srcdoc.trim())
-              : Boolean(frameUrl && frameUrl !== "about:blank");
+            if (element.hasAttribute("srcdoc")) return Boolean(element.srcdoc.trim());
+            if (!isInlineFrame(element)) return true;
+            const body = element.contentDocument?.body;
+            if (!body) return false;
+            return Array.from(body.children).some(child => {
+              const box = child.getBoundingClientRect();
+              if (box.width <= 1 || box.height <= 1) return false;
+              const style = getComputedStyle(child);
+              return style.visibility === "visible" && style.opacity !== "0";
+            });
           }
 
           function update() {
@@ -5635,17 +5648,30 @@
           }
 
           const sizes = new ResizeObserver(update);
+          const changes = new MutationObserver(observeContent);
+          const options = {
+            childList: true, subtree: true,
+            attributeFilter: ["src", "srcdoc", "class", "style", "hidden", "width", "height"]
+          };
           function observeContent() {
+            changes.disconnect();
+            changes.observe(banner, options);
             sizes.disconnect();
             // 高さが切り替わる外枠を監視すると再通知が発生するため、内側の幅を監視する。
             sizes.observe(banner);
-            banner.querySelectorAll("iframe, img").forEach(element => sizes.observe(element));
+            banner.querySelectorAll("iframe, img").forEach(element => {
+              sizes.observe(element);
+              if (!isInlineFrame(element)) return;
+              const inner = element.contentDocument;
+              if (!inner) return;
+              // iframe 内の遅延描画は親ページの MutationObserver だけでは検知できない。
+              changes.observe(inner, options);
+              for (const child of inner.body?.children || []) sizes.observe(child);
+            });
             update();
           }
-          const changes = new MutationObserver(observeContent);
-          changes.observe(banner, { childList: true, subtree: true, attributes: true });
           observeContent();
-          banner.addEventListener("load", update, true);
+          banner.addEventListener("load", observeContent, true);
           window.addEventListener("offline", update);
           window.addEventListener("online", update);
           window.addEventListener("pageshow", update);

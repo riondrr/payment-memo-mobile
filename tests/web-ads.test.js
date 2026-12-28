@@ -116,6 +116,17 @@ test("late, hidden, empty, resized and offline banners use the same slot", () =>
     assert.equal(slot.inert, !expected);
   };
   check("mutate", false);
+  frame.src = null;
+  frame.contentDocument = { body: { children: [] } };
+  check("mutate", false);
+  frame.contentDocument.body.children.push({
+    getBoundingClientRect: () => ({ width: 320, height: 50 }), style: {}
+  });
+  check("load", true);
+  frame.src = "about:blank";
+  check("mutate", true);
+  frame.contentDocument = null;
+  check("mutate", false);
   frame.src = "https://example.org/banner";
   check("mutate", true);
   for (const style of [{ visibility: "hidden" }, { display: "none" }, { opacity: "0" }]) {

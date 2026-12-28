@@ -22,7 +22,7 @@ async function run() {
   const registration = await navigator.serviceWorker.ready;
   const cached = await caches.match("/");
   check(cached && (await cached.text()).includes('id="adSlot"') &&
-    (await caches.keys()).includes("payment-notes-v40"), "PWA・更新後のHTMLをキャッシュ");
+    (await caches.keys()).includes("payment-notes-v41"), "PWA・更新後のHTMLをキャッシュ");
   const doc = frame.contentDocument;
   const get = selector => doc.querySelector(selector);
   const slot = get("#adSlot");
@@ -75,6 +75,34 @@ async function run() {
   banner.append(blank);
   await settle();
   check(empty(), "空iframe・余白0px");
+  // AdMax writes HTML into an iframe with no src or srcdoc.
+  const inner = blank.contentDocument;
+  inner.open();
+  inner.write('<!doctype html><body style="margin:0"><div style="width:320px;height:50px">Mock ad</div></body>');
+  inner.close();
+  await settle();
+  check(rect(slot).height === 84 && !slot.inert && !blank.hasAttribute("src"), "URLなしのiframeに直接書き込まれた広告を表示");
+  get("#calendarViewButton").click();
+  await settle();
+  check(rect(slot).height === 84 && rect(blank).top - rect(get("#calendarView")).bottom >= 34,
+    "カレンダー末尾にも直接書き込み広告を表示");
+  get("#listViewButton").click();
+  inner.body.replaceChildren();
+  await settle();
+  check(empty(), "iframeの内容を消したら余白0px");
+  const pixel = inner.createElement("div");
+  pixel.style.cssText = "width:1px;height:1px";
+  inner.body.append(pixel);
+  await settle();
+  check(empty(), "1pxの計測用要素だけなら余白0px");
+  const creative = inner.createElement("div");
+  creative.style.cssText = "width:320px;height:50px;display:none";
+  inner.body.append(creative);
+  await settle();
+  check(empty(), "非表示の内容だけなら余白0px");
+  creative.style.display = "block";
+  await settle();
+  check(rect(slot).height === 84 && !slot.inert, "iframe内部の遅延表示を検知");
   blank.replaceWith(ad);
   await settle();
   check(layout("#entryList") && before === saved(), "遅延配信・保存内容不変");
@@ -111,7 +139,7 @@ async function run() {
       !frame.contentWindow.mockLoads, theme + " 模擬広告・外枠の背景は透明");
   }
   await registration.unregister();
-  await caches.delete("payment-notes-v40");
+  await caches.delete("payment-notes-v41");
   log.textContent += "PASS";
 }
 
