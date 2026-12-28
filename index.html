@@ -3176,7 +3176,7 @@
       const date = normalizeDateValue(value);
       if (!date) return "";
       const calendarMonthId = date.slice(0, 7);
-      for (const offset of [-1, 0, 1, 2]) {
+      for (const offset of [0, -1]) {
         const candidate = offsetMonthId(calendarMonthId, offset);
         if (isDateInMonthPeriod(date, candidate, startDayValue)) return candidate;
       }
@@ -3323,10 +3323,8 @@
     function monthPeriodRange(monthId, startDayValue = 1) {
       if (!/^\d{4}-\d{2}$/.test(String(monthId || ""))) return null;
       const startDay = normalizeMonthStartDay(startDayValue);
-      const startMonthId = startDay === 1 ? monthId : offsetMonthId(monthId, -1);
-      const nextStartMonthId = startDay === 1 ? offsetMonthId(monthId, 1) : monthId;
-      const start = dateFromMonthAndDay(startMonthId, startDay);
-      const nextStart = dateFromMonthAndDay(nextStartMonthId, startDay);
+      const start = dateFromMonthAndDay(monthId, startDay);
+      const nextStart = dateFromMonthAndDay(offsetMonthId(monthId, 1), startDay);
       if (!start || !nextStart) return null;
       return { start, end: addDaysToDate(nextStart, -1) };
     }

@@ -1,4 +1,4 @@
-const cacheName = "payment-notes-v41";
+const cacheName = "payment-notes-v42";
 const assets = ["/", "/index.html", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", event => {

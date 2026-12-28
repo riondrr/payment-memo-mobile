@@ -72,22 +72,27 @@ function range(monthId, day) {
 }
 
 assert.deepEqual(range("2026-10", 1), { start: "2026-10-01", end: "2026-10-31" });
-assert.deepEqual(range("2026-10", 25), { start: "2026-09-25", end: "2026-10-24" });
-assert.deepEqual(range("2026-10", 31), { start: "2026-09-30", end: "2026-10-30" });
-assert.deepEqual(range("2028-03", 31), { start: "2028-02-29", end: "2028-03-30" });
+assert.deepEqual(range("2026-12", 25), { start: "2026-12-25", end: "2027-01-24" });
+assert.deepEqual(range("2027-01", 25), { start: "2027-01-25", end: "2027-02-24" });
+assert.deepEqual(range("2027-02", 25), { start: "2027-02-25", end: "2027-03-24" });
+assert.deepEqual(range("2026-09", 31), { start: "2026-09-30", end: "2026-10-30" });
+assert.deepEqual(range("2028-01", 31), { start: "2028-01-31", end: "2028-02-28" });
+assert.deepEqual(range("2028-02", 31), { start: "2028-02-29", end: "2028-03-30" });
 
 assert.equal(vm.runInContext("normalizeMonthStartDay(0)", context), 1);
 assert.equal(vm.runInContext("normalizeMonthStartDay(32)", context), 1);
 assert.equal(vm.runInContext("normalizeMonthStartDay(25)", context), 25);
 
-assert.equal(vm.runInContext('isDateInMonthPeriod("2026-10-01", "2026-10", 25)', context), true);
-assert.equal(vm.runInContext('isDateInMonthPeriod("2026-10-30", "2026-10", 25)', context), false);
-assert.equal(vm.runInContext('isDateInMonthPeriod("2026-10-30", "2026-11", 25)', context), true);
+assert.equal(vm.runInContext('isDateInMonthPeriod("2027-01-24", "2026-12", 25)', context), true);
+assert.equal(vm.runInContext('isDateInMonthPeriod("2027-01-25", "2026-12", 25)', context), false);
+assert.equal(vm.runInContext('isDateInMonthPeriod("2027-01-24", "2027-01", 25)', context), false);
+assert.equal(vm.runInContext('isDateInMonthPeriod("2027-01-25", "2027-01", 25)', context), true);
 
-assert.equal(vm.runInContext('monthIdForDebitDate("2026-10-01", 25)', context), "2026-10");
-assert.equal(vm.runInContext('monthIdForDebitDate("2026-10-30", 25)', context), "2026-11");
+assert.equal(vm.runInContext('monthIdForDebitDate("2027-01-24", 25)', context), "2026-12");
+assert.equal(vm.runInContext('monthIdForDebitDate("2027-01-25", 25)', context), "2027-01");
 assert.equal(vm.runInContext('monthIdForDebitDate("2026-10-30", 1)', context), "2026-10");
-assert.equal(vm.runInContext('debitMonthPreviewLabel("2026-10-30", 25, "2026-10")', context), "この明細は11月分に表示されます");
+assert.equal(vm.runInContext('debitMonthPreviewLabel("2026-10-30", 25, "2026-10")', context), "この明細は10月分に表示されます");
+assert.equal(vm.runInContext('debitMonthPreviewLabel("2027-01-24", 25, "2027-01")', context), "この明細は2026年12月分に表示されます");
 
 assert.equal(vm.runInContext('debitDateFromMonthDay("11/2", "2026-10")', context), "2026-11-02");
 assert.equal(vm.runInContext('debitDateFromMonthDay("1/5", "2026-12")', context), "2027-01-05");

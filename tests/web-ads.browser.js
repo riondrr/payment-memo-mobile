@@ -22,7 +22,7 @@ async function run() {
   const registration = await navigator.serviceWorker.ready;
   const cached = await caches.match("/");
   check(cached && (await cached.text()).includes('id="adSlot"') &&
-    (await caches.keys()).includes("payment-notes-v41"), "PWA・更新後のHTMLをキャッシュ");
+    (await caches.keys()).includes("payment-notes-v42"), "PWA・更新後のHTMLをキャッシュ");
   const doc = frame.contentDocument;
   const get = selector => doc.querySelector(selector);
   const slot = get("#adSlot");
@@ -139,7 +139,7 @@ async function run() {
       !frame.contentWindow.mockLoads, theme + " 模擬広告・外枠の背景は透明");
   }
   await registration.unregister();
-  await caches.delete("payment-notes-v41");
+  await caches.delete("payment-notes-v42");
   log.textContent += "PASS";
 }
 
