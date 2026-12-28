@@ -5599,7 +5599,7 @@
   <aside class="ad-slot" id="adSlot" aria-label="広告" inert>
     <div class="ad-banner">
       <script>
-        // 同期タグの出力位置。アプリの描画・イベント登録後、HTML解析中に一度だけ実行する。
+        // アプリの描画・イベント登録後に一度だけ実行する。
         setupWebAds(document.currentScript.parentElement);
 
         function setupWebAds(banner) {
@@ -5611,7 +5611,6 @@
               !/^[a-f0-9]{32}$/i.test(id) || !navigator.onLine || slot.clientWidth < 320) return;
           if (!mock && !(startedOnAdPage && adPageUrls.includes(location.href))) return;
           slot.dataset.started = "true";
-          const src = "https://adm.shinobi.jp/s/" + id;
 
           function isBanner(element) {
             const rect = element.getBoundingClientRect();
@@ -5650,15 +5649,7 @@
           window.addEventListener("offline", update);
           window.addEventListener("online", update);
           window.addEventListener("pageshow", update);
-          banner.addEventListener("error", event => {
-            if (event.target.tagName === "SCRIPT" && event.target.src === src) {
-              changes.disconnect();
-              sizes.disconnect();
-              slot.hidden = true;
-            } else {
-              update();
-            }
-          }, true);
+          banner.addEventListener("error", update, true);
 
           if (mock) {
             const frame = document.createElement("iframe");
@@ -5668,8 +5659,27 @@
             banner.appendChild(frame);
             return;
           }
-          // 静的配信のため、許可したURLでのみ解析中のHTMLに発行済みの同期タグを出力する。
-          document.write(`<!-- admax -->\n<script src="${src}"><\/script>\n<!-- admax -->`);
+          // 発行された非同期タグと同じ順序で、枠の配置、キュー登録、読み込みを行う。
+          const placement = document.createElement("div");
+          placement.className = "admax-ads";
+          placement.dataset.admaxId = id;
+          placement.style.display = "inline-block";
+          banner.appendChild(placement);
+
+          window.admaxads = window.admaxads || [];
+          window.admaxads.push({ admax_id: id, type: "banner" });
+
+          const loader = document.createElement("script");
+          loader.type = "text/javascript";
+          loader.charset = "utf-8";
+          loader.src = "https://adm.shinobi.jp/st/t.js";
+          loader.async = true;
+          loader.onerror = () => {
+            changes.disconnect();
+            sizes.disconnect();
+            slot.hidden = true;
+          };
+          banner.appendChild(loader);
         }
       </script>
     </div>

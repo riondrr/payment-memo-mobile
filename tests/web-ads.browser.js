@@ -1,5 +1,5 @@
 // Run with node tests/web-ads.browser.js and open the printed loopback URL.
-// The app, storage and fake synchronous provider all run on a temporary origin.
+// The app, storage and fake asynchronous provider all run on a temporary origin.
 const fs = require("node:fs");
 const http = require("node:http");
 
@@ -22,11 +22,15 @@ async function run() {
   const registration = await navigator.serviceWorker.ready;
   const cached = await caches.match("/");
   check(cached && (await cached.text()).includes('id="adSlot"') &&
-    (await caches.keys()).includes("payment-notes-v39"), "PWA・更新後のHTMLをキャッシュ");
+    (await caches.keys()).includes("payment-notes-v40"), "PWA・更新後のHTMLをキャッシュ");
   const doc = frame.contentDocument;
   const get = selector => doc.querySelector(selector);
   const slot = get("#adSlot");
-  const banner = get(".ad-banner");
+  const banner = get(".admax-ads");
+  const loader = get(".ad-banner script[src]");
+  check(banner && banner.dataset.admaxId === "997754c156923bebb28f7dd863bf3319" &&
+    banner.style.display === "inline-block" && loader.async && loader.charset === "utf-8" &&
+    frame.contentWindow.mockQueued, "公式非同期タグ・広告枠とキューを登録してから読み込み");
   const ad = get(".ad-banner iframe");
   const rect = node => node.getBoundingClientRect();
   const fits = () => doc.documentElement.scrollWidth === doc.documentElement.clientWidth;
@@ -88,7 +92,7 @@ async function run() {
   frame.contentWindow.dispatchEvent(new Event("pageshow"));
   await settle();
   check(get(".ad-banner iframe") === ad && doc.querySelectorAll("#adSlot").length === 1 &&
-    frame.contentWindow.mockLoads === 1, "月変更20回・表示切替20回・復帰で同じ1枠");
+    doc.querySelectorAll(".admax-ads").length === 1 && frame.contentWindow.mockLoads === 1, "月変更20回・表示切替20回・復帰で同じ1枠");
   const snapshot = saved();
   await open("/", 393, 852);
   check(saved() === snapshot && frame.contentDocument.querySelector(".amount-input").value === "12,345" &&
@@ -107,7 +111,7 @@ async function run() {
       !frame.contentWindow.mockLoads, theme + " 模擬広告・外枠の背景は透明");
   }
   await registration.unregister();
-  await caches.delete("payment-notes-v39");
+  await caches.delete("payment-notes-v40");
   log.textContent += "PASS";
 }
 
@@ -125,7 +129,7 @@ const server = http.createServer((req, res) => {
       html = html.replace("@media (prefers-color-scheme: dark)", path === "/dark" ? "@media all" : "@media not all");
     } else {
       html = html.replace('const adOrigin = "https://payment-memo-mobile.pages.dev"', `const adOrigin = "${origin}"`)
-        .replace("https://adm.shinobi.jp/s/", origin + (path === "/" ? "/mock/" : "/error/"));
+        .replace("https://adm.shinobi.jp/st/t.js", origin + (path === "/" ? "/mock/" : "/error/"));
     }
     res.end(html);
   } else if (["/sw.js", "/manifest.json", "/icon.svg"].includes(path)) {
@@ -138,7 +142,16 @@ const server = http.createServer((req, res) => {
   } else if (path.startsWith("/mock/")) {
     res.setHeader("Content-Type", "text/javascript");
     res.end(`window.mockLoads = (window.mockLoads || 0) + 1;
-      document.write('<iframe style="width:320px;height:50px;border:0" srcdoc="Mock banner"></iframe>');`);
+      const placement = document.querySelector(".admax-ads");
+      const queue = window.admaxads;
+      window.mockQueued = placement && queue?.length === 1 && queue[0].type === "banner" &&
+        queue[0].admax_id === placement.dataset.admaxId;
+      if (window.mockQueued) {
+        const creative = document.createElement("iframe");
+        creative.style.cssText = "width:320px;height:50px;border:0";
+        creative.srcdoc = "Mock banner";
+        placement.appendChild(creative);
+      }`);
   } else {
     res.writeHead(404).end();
   }

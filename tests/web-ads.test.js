@@ -11,10 +11,9 @@ const source = html.slice(start, end);
 const initialCheck = html.slice(html.indexOf("const adOrigin ="), html.indexOf("setupCloudSync();"));
 const production = "https://payment-memo-mobile.pages.dev/";
 const defaults = vm.runInNewContext(fs.readFileSync("app-config.js", "utf8"), { window: {} });
-const src = "https://adm.shinobi.jp/s/997754c156923bebb28f7dd863bf3319";
+const id = "997754c156923bebb28f7dd863bf3319";
 
 function load({ url = production, initialPageUrl = url, width = 390, config, online = true, readyState = "loading" } = {}) {
-  const writes = [];
   const events = {};
   const slot = {
     dataset: {}, clientWidth: width, inert: true,
@@ -24,7 +23,14 @@ function load({ url = production, initialPageUrl = url, width = 390, config, onl
   const listen = (name, fn) => { events[name] = fn; };
   const banner = {
     parentElement: slot, addEventListener: listen,
-    querySelectorAll: () => children, appendChild: element => children.push(element)
+    querySelectorAll: () => children.filter(el => ["IMG", "IFRAME"].includes(el.tagName)),
+    appendChild(element) {
+      if (element.tagName === "SCRIPT") {
+        assert.equal(children[0].dataset.admaxId, id);
+        assert.deepEqual(structuredClone(context.window.admaxads), [{ admax_id: id, type: "banner" }]);
+      }
+      children.push(element);
+    }
   };
   const observer = name => class {
     constructor(fn) { events[name] = fn; }
@@ -38,13 +44,13 @@ function load({ url = production, initialPageUrl = url, width = 390, config, onl
     getComputedStyle: node => ({ visibility: "visible", ...node.style }),
     document: {
       readyState, currentScript: { parentElement: banner },
-      createElement: () => ({ style: {} }), write: tag => writes.push(tag)
+      createElement: tag => ({ tagName: tag.toUpperCase(), style: {}, dataset: {} })
     }
   });
   vm.runInContext(initialCheck, context);
   context.location = new URL(url);
   vm.runInContext(source, context);
-  return { context, slot, banner, children, writes, events };
+  return { context, slot, banner, children, events };
 }
 
 test("only the clean production page can request a live banner", () => {
@@ -58,34 +64,46 @@ test("only the clean production page can request a live banner", () => {
       production.replace("https:", "http:"), production + "?code=test", production + "#access_token=test",
       production + "reset", production + "?ad=mock"].map(url => ({ url }))
   ]) {
-    const { slot, children, writes } = load(options);
+    const { slot, children, context } = load(options);
     assert.equal(slot.inert, true);
     assert.equal(children.length, 0);
-    assert.equal(writes.length, 0, JSON.stringify(options));
+    assert.equal(context.window.admaxads, undefined, JSON.stringify(options));
   }
 });
 
-test("one unmodified synchronous tag per page, even at exactly 320px", () => {
+test("one official async banner and loader per page, even at exactly 320px", () => {
   for (const url of [production, production + "index.html"]) {
-    const { context, banner, slot, writes, events } = load({ url, width: 320 });
+    const { context, banner, slot, children } = load({ url, width: 320 });
     context.setupWebAds(banner);
-    assert.deepEqual(writes, [`<!-- admax -->\n<script src="${src}"></script>\n<!-- admax -->`]);
+    assert.equal(children.length, 2);
+    const [placement, loader] = children;
+    assert.equal(placement.tagName, "DIV");
+    assert.equal(placement.className, "admax-ads");
+    assert.equal(placement.dataset.admaxId, id);
+    assert.equal(placement.style.display, "inline-block");
+    assert.deepEqual(structuredClone(context.window.admaxads), [{ admax_id: id, type: "banner" }]);
+    assert.equal(loader.tagName, "SCRIPT");
+    assert.equal(loader.type, "text/javascript");
+    assert.equal(loader.charset, "utf-8");
+    assert.equal(loader.src, "https://adm.shinobi.jp/st/t.js");
+    assert.equal(loader.async, true);
     assert.equal(slot.ready, false);
-    events.error({ target: { tagName: "SCRIPT", src } });
+    loader.onerror();
     assert.equal(slot.hidden, true);
   }
 });
 
-test("local and preview mock mode never writes the live tag", () => {
+test("local and preview mock mode never queues a live ad", () => {
   for (const url of ["http://localhost:4173/?ad=mock", "https://preview.payment-memo-mobile.pages.dev/?ad=mock"]) {
-    const { children, writes } = load({ url });
+    const { children, context } = load({ url });
+    assert.equal(children.length, 1);
     assert.match(children[0].srcdoc, /模擬広告/);
-    assert.equal(writes.length, 0);
+    assert.equal(context.window.admaxads, undefined);
   }
 });
 
 test("late, hidden, empty, resized and offline banners use the same slot", () => {
-  const { slot, banner, children, events, context, writes } = load();
+  const { slot, banner, children, events, context } = load();
   const frame = {
     tagName: "IFRAME", parentElement: banner, style: {}, src: "about:blank",
     getBoundingClientRect() { return { width: 320, height: this.height }; },
@@ -120,5 +138,5 @@ test("late, hidden, empty, resized and offline banners use the same slot", () =>
   check("pageshow", true);
   children.pop();
   check("mutate", false);
-  assert.equal(writes.length, 1);
+  assert.equal(context.window.admaxads.length, 1);
 });
