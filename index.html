@@ -615,6 +615,50 @@
       gap: 7px;
     }
 
+    .entry-actions.with-confirmation {
+      display: grid;
+      grid-template-columns: auto auto;
+      row-gap: 0;
+    }
+
+    .amount-confirmation {
+      grid-column: 2;
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .amount-confirmed {
+      width: 18px;
+      height: 18px;
+      margin: 0;
+      accent-color: var(--accent);
+      cursor: inherit;
+    }
+
+    .amount-confirmed:disabled + span {
+      color: var(--muted);
+    }
+
+    .amount-confirmed:checked + span {
+      color: var(--accent);
+    }
+
+    @media (max-width: 380px) {
+      .list.reordering .entry-actions.with-confirmation {
+        grid-column: 1 / -1;
+        justify-self: end;
+      }
+
+      .list.reordering .entry-main.card-entry .entry-title {
+        grid-column: 3 / -1;
+      }
+    }
+
     .custom-cycle-control {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
@@ -2453,7 +2497,9 @@
       selected.paymentType = "card";
       selected.paymentMethod = normalizedCardName;
       selected.content = isRecruitCardName(normalizedCardName) ? "光熱費" : purposes.join("・") || "用途未設定";
-      selected.amount = hasAmount ? String(candidates.reduce((sum, item) => sum + toNumber(item.amount), 0)) : "";
+      const mergedAmount = hasAmount ? String(candidates.reduce((sum, item) => sum + toNumber(item.amount), 0)) : "";
+      if (mergedAmount !== selected.amount) selected.amountConfirmed = false;
+      selected.amount = mergedAmount;
       selected.usedDate = unanimousNonEmptyValue(candidates.map(item => normalizeDateValue(item.usedDate))) || "";
       selected.debitDate = unanimousNonEmptyValue(debitDates) || "";
       selected.debitDay = selected.debitDate ? dayFromDate(selected.debitDate) : unanimousNonEmptyValue(debitDays);
@@ -2832,6 +2878,9 @@
 
     function mergeDuplicateItem(target, duplicate) {
       const targetHadDebitDate = Boolean(normalizeDateValue(target.debitDate));
+      if (!target.amount && target.paymentType === "card") {
+        target.amountConfirmed = duplicate.amountConfirmed === true;
+      }
       [
         "debitAccount", "paymentMethod", "content", "amount", "usedDate", "debitDate",
         "debitDay", "billingStartMonth", "usagePeriodStart", "usagePeriodEnd", "paidDate", "note"
@@ -2911,6 +2960,8 @@
       const usagePeriodStart = normalizeDateValue(item?.usagePeriodStart);
       const usagePeriodEnd = normalizeDateValue(item?.usagePeriodEnd);
       const paidDate = normalizeDateValue(item?.paidDate);
+      const amount = normalizeAmountValue(item?.amount);
+      const confirmed = amount !== "" && item?.amountConfirmed === true;
       const hasAccountModel = "debitAccount" in Object(item) ||
         "paymentType" in Object(item) ||
         "paymentMethod" in Object(item);
@@ -2925,7 +2976,8 @@
             ? String(item.paymentMethod || item.method || "").trim()
             : "",
           content: String(item.content || "").trim(),
-          amount: normalizeAmountValue(item.amount),
+          amount,
+          amountConfirmed: paymentType === "card" && confirmed,
           usedDate,
           debitDate,
           debitDay,
@@ -2949,7 +3001,8 @@
         paymentType: legacyIsCard ? "card" : "direct",
         paymentMethod: legacyIsCard ? legacyMethod : "",
         content: String(item?.content || "").trim(),
-        amount: normalizeAmountValue(item?.amount),
+        amount,
+        amountConfirmed: legacyIsCard && confirmed,
         usedDate,
         debitDate,
         debitDay,
@@ -3386,6 +3439,7 @@
         paymentMethod: normalizePaymentType(item.paymentType) === "card" ? item.paymentMethod : "",
         content: item.content,
         amount: "",
+        amountConfirmed: false,
         usedDate: "",
         debitDate: dateFromMonthAndDay(targetMonthId, debitDay),
         debitDay,
@@ -3918,7 +3972,7 @@
         section.dataset.account = group.account;
         const groupKey = `${month.id}\u0000${group.account}`;
         const isCollapsed = !query && collapsedAccountGroups.has(groupKey);
-        const groupSum = group.items.reduce((acc, item) => acc + toNumber(item.amount), 0);
+        const groupSum = () => group.items.reduce((acc, item) => acc + toNumber(item.amount), 0);
         const groupPaid = group.items.filter(item => item.paid).length;
         section.innerHTML = `
           <div class="account-head">
@@ -3930,14 +3984,19 @@
                 <span>支払い済み ${groupPaid} / ${group.items.length}</span>
               </span>
             </button>
-            <div class="account-total">${formatAmount(groupSum)}</div>
+            <div class="account-total">${formatAmount(groupSum())}</div>
           </div>
           <div class="account-items" ${isCollapsed ? "hidden" : ""}></div>
         `;
 
         const accountItems = section.querySelector(".account-items");
+        const refreshAmounts = () => {
+          section.querySelector(".account-total").textContent = formatAmount(groupSum());
+          renderSummary();
+          renderMonthlyTable();
+        };
         orderedItems(group.items).forEach(item => {
-          accountItems.appendChild(renderEntryCard(item, sourceMonths.get(item.id) || month.id));
+          accountItems.appendChild(renderEntryCard(item, sourceMonths.get(item.id) || month.id, refreshAmounts));
         });
         bindDragHandle(section.querySelector(".account-drag-handle"), "account", group.account, group.account, section);
         section.querySelector(".account-toggle").addEventListener("click", event => {
@@ -3954,7 +4013,8 @@
       });
     }
 
-    function renderEntryCard(item, monthId) {
+    function renderEntryCard(item, monthId, refreshAmounts) {
+      const isCard = item.paymentType === "card";
       const article = document.createElement("article");
       const displayName = paymentLineDisplayName(item);
       const purposeName = paymentLinePurposeName(item);
@@ -3973,7 +4033,7 @@
       article.dataset.account = item.debitAccount || unassignedAccount;
       article.dataset.paymentSourceKey = paymentSourceOrderKey(item.debitAccount || unassignedAccount, item);
       article.innerHTML = `
-          <div class="entry-main">
+          <div class="entry-main${isCard ? " card-entry" : ""}">
             <button class="drag-handle entry-drag-handle" type="button" aria-label="${escapeAttr(displayName)}を並び替え">≡</button>
             <button class="check" type="button" title="支払い済み" aria-label="支払い済み">${item.paid ? "✓" : ""}</button>
             <div class="entry-title">
@@ -3983,9 +4043,13 @@
                 ${billingCycleMonths > 1 ? `<span class="billing-cycle">${billingCycleLabel(billingCycleMonths)}</span>` : ""}
               </div>
             </div>
-            <div class="entry-actions">
+            <div class="entry-actions${isCard ? " with-confirmation" : ""}">
               <button class="entry-edit" type="button">編集</button>
               <input class="amount-input" inputmode="numeric" value="${escapeAttr(formatAmountInput(item.amount))}" data-field="amount" aria-label="${escapeAttr(displayName)}の金額">
+              ${isCard ? `<label class="amount-confirmation">
+                <input type="checkbox" class="amount-confirmed" aria-label="${escapeAttr(displayName)}の金額確定">
+                <span>金額確定</span>
+              </label>` : ""}
             </div>
           </div>
           <div class="entry-fields">
@@ -4071,6 +4135,10 @@
       };
       article.querySelector("[data-action='full-month']").addEventListener("click", applyCardFullMonth);
       article.querySelectorAll("[data-field]").forEach(control => {
+        if (isCard && control.dataset.field === "amount") {
+          bindCardAmount(article, control, item, monthId, refreshAmounts);
+          return;
+        }
         const commitInlineEdit = () => {
           updateInlineField(item, control.dataset.field, control.value, monthId);
           persist();
@@ -4098,6 +4166,50 @@
       return article;
     }
 
+    function bindCardAmount(article, input, item, monthId, refreshAmounts) {
+      const checkbox = article.querySelector(".amount-confirmed");
+      const preview = () => {
+        const amount = normalizeAmountValue(input.value);
+        checkbox.disabled = amount === "";
+        checkbox.checked = !checkbox.disabled && amount === item.amount && item.amountConfirmed;
+      };
+      preview();
+      input.addEventListener("input", event => {
+        formatAmountControl(event);
+        preview();
+      });
+
+      // change と blur は続けて発生する。金額直下のタップ先を再描画で消さない。
+      const commit = (checked = null) => {
+        const previous = item.amount;
+        updateInlineField(item, "amount", input.value, monthId);
+        const changed = previous !== item.amount;
+        if (checked !== null && item.amount !== "") item.amountConfirmed = checked;
+        if (!changed && checked === null) return;
+        preview();
+        persist();
+        if (changed) refreshAmounts();
+      };
+      // 検索対象から外れる場合も、ラベルのタップや Tab 移動が終わってから絞り直す。
+      const refreshFilter = () => {
+        const query = searchInput.value.trim().toLowerCase();
+        if (article.isConnected && !matchesQuery(item, query, monthId)) renderEntries();
+      };
+      let tappingLabel = false;
+      checkbox.closest("label").addEventListener("pointerdown", () => { tappingLabel = true; });
+      input.addEventListener("focus", () => { tappingLabel = false; });
+      input.addEventListener("change", () => commit());
+      input.addEventListener("blur", event => {
+        commit();
+        if (!tappingLabel && event.relatedTarget !== checkbox) refreshFilter();
+      });
+      checkbox.addEventListener("change", () => {
+        commit(checkbox.checked);
+        refreshFilter();
+      });
+      checkbox.addEventListener("blur", refreshFilter);
+    }
+
     function updateInlineField(item, field, value, monthId) {
       const text = String(value || "").trim();
       if (field === "debitAccount") {
@@ -4108,6 +4220,7 @@
         item.paymentType = normalizePaymentType(text);
         if (item.paymentType !== "card") {
           item.paymentMethod = "";
+          item.amountConfirmed = false;
         }
         return;
       }
@@ -4134,7 +4247,9 @@
         return;
       }
       if (field === "amount") {
-        item.amount = normalizeAmountValue(text);
+        const amount = normalizeAmountValue(text);
+        if (amount !== item.amount || amount === "") item.amountConfirmed = false;
+        item.amount = amount;
         return;
       }
       item[field] = text;
@@ -4994,6 +5109,7 @@
         entry.paymentType = payload.paymentType;
         entry.paymentMethod = payload.paymentType === "card" ? payload.paymentMethod : "";
         if (payload.paymentType === "card") entry.billingCycleMonths = 1;
+        else entry.amountConfirmed = false;
       }));
       if (accountScope === "current") {
         method.defaults.debitAccount = previousDefaults.debitAccount;
