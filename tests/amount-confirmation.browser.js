@@ -31,7 +31,7 @@ async function run() {
     input.blur();
   }
   localStorage.setItem(key, JSON.stringify({
-    activeMonth: "2026-05", schemaVersion: 17, monthStartDay: 25,
+    activeMonth: "2026-06", schemaVersion: 17, monthStartDay: 25,
     months: [
       { id: "2026-05", items: [{ id: "rent", paymentType: "direct", content: "家賃", amount: "100" }] },
       { id: "2026-06", items: [{ id: "visa", paymentType: "card", paymentMethod: "テストカード",
@@ -39,6 +39,14 @@ async function run() {
     ]
   }));
   await open();
+  check(get("#monthTabs select").value === "2026-05" &&
+    get("#periodRangeLabel").textContent === "集計期間 2026/5/25〜2026/6/24", "起動時は今日を含む集計月");
+  get("#monthTabs button:last-child").click();
+  get("#calendarViewButton").click();
+  frame.contentWindow.dispatchEvent(new Event("pageshow"));
+  check(get("#monthTabs select").value === "2026-06" && !get("#calendarView").hidden, "復帰時は手動選択した月と表示を維持");
+  await open();
+  check(get("#monthTabs select").value === "2026-05" && !get("#listView").hidden, "再読み込みで今日の一覧へ戻る");
   check(get('[data-series-id="rent"]') && !get('[data-series-id="rent"] input[type=checkbox]') &&
     box()?.disabled && !box().checked, "カードのみ表示・空欄は無効");
   type("4321");
@@ -98,7 +106,13 @@ async function run() {
 
 const html = fs.readFileSync("index.html", "utf8")
   .replace(/<script\s+src="https:\/\/unpkg.com[^]*?<\/script>/, "")
-  .replace('<script src="app-config.js"></script>', "")
+  // Keep the fixture's May 25–June 24 period open regardless of the test date.
+  .replace('<script src="app-config.js"></script>', `<script>
+    window.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [2026, 5, 10, 12])); }
+      static now() { return new this().getTime(); }
+    };
+  </script>`)
   .replace('if ("serviceWorker" in navigator', 'if (false && "serviceWorker" in navigator');
 const server = http.createServer((req, res) => {
   res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'");

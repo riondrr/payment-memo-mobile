@@ -2013,6 +2013,7 @@
     let supabaseClient = null;
     let currentSession = null;
     let syncTimer = null;
+    let startupSync = null;
     let otpRequestPending = false;
     let otpVerifyPending = false;
     let otpCooldownUntil = 0;
@@ -2138,20 +2139,28 @@
     signOutButton.addEventListener("click", signOut);
     syncNowButton.addEventListener("click", () => syncState());
 
-    render();
     // 認証処理でURLが書き換わる前に判定し、コードやトークン自体は保持しない。
     const adOrigin = "https://payment-memo-mobile.pages.dev";
     const adPageUrls = [adOrigin + "/", adOrigin + "/index.html"];
     const startedOnAdPage = adPageUrls.includes(location.href);
     setupCloudSync();
-    renderIntegrationStatus();
 
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
       navigator.serviceWorker.register("/sw.js").catch(error => console.warn(error));
     }
 
     function loadState(key = storageKey) {
-      return readStoredState(key) || normalizeState(structuredClone(seed));
+      return readStoredState(key) || normalizeState(newAccountState());
+    }
+
+    function newAccountState() {
+      const initial = structuredClone(seed);
+      const id = localDateValue(new Date()).slice(0, 7);
+      const month = initial.months[0];
+      initial.activeMonth = month.id = id;
+      month.label = formatMonthLabel(id);
+      month.items.forEach(item => { item.billingStartMonth = id; });
+      return initial;
     }
 
     function readStoredState(key) {
@@ -3480,13 +3489,13 @@
       ]);
     }
 
-    function replaceState(nextState, updatedAt) {
+    function replaceState(nextState, updatedAt, { save = true } = {}) {
       backupStateBeforeV14Migration(nextState, activeStorageKey);
       const normalized = normalizeState(structuredClone(nextState));
       normalized.updatedAt = updatedAt || normalized.updatedAt;
       Object.keys(state).forEach(key => delete state[key]);
       Object.assign(state, normalized);
-      localStorage.setItem(activeStorageKey, JSON.stringify(state));
+      if (save) localStorage.setItem(activeStorageKey, JSON.stringify(state));
     }
 
     function storageKeyForUser(user) {
@@ -3508,18 +3517,43 @@
 
       if (anonymousState) {
         activeStateSource = "anonymous-migration";
-        replaceState(anonymousState, anonymousState.updatedAt);
+        replaceState(anonymousState, anonymousState.updatedAt, { save: false });
         return;
       }
 
       activeStateSource = "seed";
-      replaceState(structuredClone(seed));
+      replaceState(newAccountState(), null, { save: false });
     }
 
     function switchToAnonymousStorage() {
       activeStorageKey = storageKey;
       activeStateSource = "anonymous";
-      replaceState(readStoredState(storageKey) || structuredClone(seed));
+      replaceState(readStoredState(storageKey) || newAccountState(), null, { save: false });
+    }
+
+    // 起動時のみ。月の表示切替や通常の同期では、閲覧中の年月を優先する。
+    function selectStartupPeriod(today = localDateValue(new Date())) {
+      const id = monthIdForDebitDate(today, state.monthStartDay);
+      const range = monthPeriodRange(id, state.monthStartDay);
+      const required = new Set([id, range.end.slice(0, 7)]);
+      const missing = [...required].filter(key => !state.months.some(month => month.id === key));
+
+      // 復元した月の明細も、新しく追加する月のひな形に使えるようにする。
+      for (const key of missing) {
+        const deleted = state.trash
+          .filter(entry => entry.kind === "month" && entry.month.id === key)
+          .sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt))[0];
+        if (!deleted) continue;
+        restoreDeletedMonth(deleted);
+        state.trash = state.trash.filter(entry => entry.id !== deleted.id);
+      }
+      if (missing.length) {
+        state.paymentMethods = normalizePaymentMethods(state.paymentMethods, state.months);
+        missing.forEach(key => insertMonth(key));
+        state.months.sort((a, b) => a.id.localeCompare(b.id));
+      }
+      state.activeMonth = id;
+      return missing.length > 0;
     }
 
     function currentMonth() {
@@ -3920,8 +3954,8 @@
 
       const selectMonth = id => {
         if (!id) return;
+        // 月の閲覧だけで更新日時を進めると、同期中の明細を上書きしてしまう。
         state.activeMonth = id;
-        persist();
         render();
       };
       previousButton.addEventListener("click", () => {
@@ -4699,13 +4733,14 @@
       render();
     }
 
-    function addMonth(id, label = formatMonthLabel(id)) {
+    function insertMonth(id, label = formatMonthLabel(id)) {
       if (state.months.some(existing => existing.id === id)) return false;
-      state.months.push({
-        id,
-        label,
-        items: itemsForNewMonth(id)
-      });
+      state.months.push({ id, label, items: itemsForNewMonth(id) });
+      return true;
+    }
+
+    function addMonth(id, label = formatMonthLabel(id)) {
+      if (!insertMonth(id, label)) return false;
       state.months.sort((a, b) => a.id.localeCompare(b.id));
       state.activeMonth = id;
       persist();
@@ -5285,57 +5320,68 @@
     }
 
     async function setupCloudSync() {
-      if (!isCloudSyncConfigured()) {
-        renderIntegrationStatus();
-        return;
-      }
-
-      if (!window.supabase?.createClient) {
-        renderIntegrationStatus("Supabaseライブラリを読み込めませんでした。");
-        return;
-      }
-
-      supabaseClient = window.supabase.createClient(
-        config.supabaseUrl,
-        config.supabasePublishableKey,
-        {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: true
+      renderIntegrationStatus();
+      // 認証を待つ間も端末上の一覧を利用できるようにする。
+      // この段階では更新日時を進めず、他のユーザーの保存領域にも書き込まない。
+      const addedLocally = selectStartupPeriod();
+      render();
+      if (isCloudSyncConfigured() && window.supabase?.createClient) {
+        try {
+          supabaseClient = window.supabase.createClient(
+            config.supabaseUrl,
+            config.supabasePublishableKey,
+            {
+              auth: {
+                persistSession: true,
+                autoRefreshToken: true,
+                detectSessionInUrl: true
+              }
+            }
+          );
+          supabaseClient.auth.onAuthStateChange((event, session) => {
+            // 初回の読み込みは getSession で一度だけ行う。
+            if (event === "INITIAL_SESSION") return;
+            setTimeout(() => activateSession(session, { refresh: true }).catch(handleSyncError), 0);
+          });
+          const { data, error } = await supabaseClient.auth.getSession();
+          if (error) throw error;
+          if (data.session?.user) {
+            await activateSession(data.session);
+            return;
           }
+        } catch (error) {
+          handleSyncError(error);
         }
-      );
+      } else if (isCloudSyncConfigured()) {
+        renderIntegrationStatus("Supabaseライブラリを読み込めませんでした。");
+      }
+      if (addedLocally && activeStorageKey === storageKey) {
+        persist({ sync: false, keepUpdatedAt: true });
+      }
+    }
 
-      supabaseClient.auth.onAuthStateChange(async (_event, session) => {
-        currentSession = session;
-        if (session?.user) {
-          emailInput.value = session.user.email || "";
-          switchToUserStorage(session.user);
-          render();
-          await syncState();
-        } else {
-          switchToAnonymousStorage();
-          render();
-        }
+    async function activateSession(session, { refresh = false } = {}) {
+      const nextKey = session?.user ? storageKeyForUser(session.user) : storageKey;
+      currentSession = session;
+      if (activeStorageKey === nextKey) {
+        if (session?.user && refresh) await syncState();
+        return;
+      }
+      clearTimeout(syncTimer);
+      startupSync = null;
+      if (session?.user) {
+        emailInput.value = session.user.email || "";
+        switchToUserStorage(session.user);
+        // 手元のデータを先に表示し、クラウドとの新旧比較が終わるまで保存しない。
+        const addedLocally = selectStartupPeriod();
+        startupSync = { month: state.activeMonth, addedLocally };
+        render();
+        await syncState();
+      } else {
+        switchToAnonymousStorage();
+        if (selectStartupPeriod()) persist({ sync: false, keepUpdatedAt: true });
+        render();
         renderIntegrationStatus();
-      });
-
-      try {
-        const { data, error } = await supabaseClient.auth.getSession();
-        if (error) throw error;
-        currentSession = data.session;
-        if (currentSession?.user) {
-          emailInput.value = currentSession.user.email || "";
-          switchToUserStorage(currentSession.user);
-          render();
-          await syncState();
-        } else {
-          switchToAnonymousStorage();
-          render();
-        }
-      } catch (error) {
-        handleSyncError(error);
       }
     }
 
@@ -5429,13 +5475,7 @@
 
         otpInput.value = "";
         otpHasBeenSent = false;
-        if (!currentSession) {
-          currentSession = data.session;
-          emailInput.value = data.session.user.email || email;
-          switchToUserStorage(data.session.user);
-          render();
-          await syncState();
-        }
+        await activateSession(data.session);
         renderIntegrationStatus("認証しました。クラウド同期に接続済みです。");
       } catch (error) {
         handleOtpError(error, "認証コードが正しくないか、期限が切れています。最新のコードを再送してください。");
@@ -5497,9 +5537,7 @@
         otpCooldownUntil = 0;
         otpHasBeenSent = false;
         otpInput.value = "";
-        currentSession = null;
-        switchToAnonymousStorage();
-        render();
+        await activateSession(null);
         renderIntegrationStatus("ログアウトしました。");
       } catch (error) {
         handleSyncError(error);
@@ -5520,6 +5558,11 @@
         return;
       }
 
+      const key = activeStorageKey;
+      // 初回取得が失敗した場合は、次の成功時にクラウド側の切り替わり日を適用する。
+      const startup = startupSync;
+      if (startup?.loading) return;
+      if (startup) startup.loading = true;
       try {
         renderIntegrationStatus("同期中...");
         const { data, error } = await supabaseClient
@@ -5528,37 +5571,56 @@
           .eq("user_id", currentSession.user.id)
           .maybeSingle();
 
+        if (key !== activeStorageKey) return;
         if (error) throw error;
+        startupSync = null;
 
         const localUpdatedAt = new Date(state.updatedAt || 0).getTime();
         const remoteUpdatedAt = new Date(data?.updated_at || 0).getTime();
 
         const shouldUseRemote = data?.state &&
           !options.forcePush &&
-          (activeStateSource === "seed" || remoteUpdatedAt > localUpdatedAt);
+          (activeStateSource === "seed" || activeStateSource === "anonymous-migration" ||
+            remoteUpdatedAt > localUpdatedAt);
 
         if (shouldUseRemote) {
           const remoteNeedsMigration = Number(data.state?.schemaVersion || 0) < currentSchemaVersion;
+          const viewedMonth = state.activeMonth;
           activeStateSource = "remote";
-          replaceState(data.state, data.updated_at);
+          replaceState(data.state, data.updated_at, { save: false });
+          const added = startup && selectStartupPeriod();
+          if (viewedMonth !== startup?.month && state.months.some(month => month.id === viewedMonth)) {
+            state.activeMonth = viewedMonth;
+          }
           render();
-          if (remoteNeedsMigration) {
+          if (remoteNeedsMigration || added) {
+            persist({ sync: false });
             await pushStateToCloud();
             return;
           }
+          localStorage.setItem(key, JSON.stringify(state));
           renderIntegrationStatus(`同期済み ${formatDateTime(data.updated_at)}`);
           return;
         }
 
+        if (!options.forcePush && !startup?.addedLocally && data?.state &&
+          remoteUpdatedAt === localUpdatedAt && data.state.schemaVersion === currentSchemaVersion) {
+          renderIntegrationStatus(`同期済み ${formatDateTime(data.updated_at)}`);
+          return;
+        }
+        if (startup?.addedLocally) persist({ sync: false });
         await pushStateToCloud();
       } catch (error) {
-        handleSyncError(error);
+        if (key === activeStorageKey) handleSyncError(error);
+      } finally {
+        if (startup) startup.loading = false;
       }
     }
 
     async function pushStateToCloud() {
       if (!currentSession || !supabaseClient) return;
 
+      const key = activeStorageKey;
       const updatedAt = new Date().toISOString();
       state.updatedAt = updatedAt;
 
@@ -5570,9 +5632,10 @@
           updated_at: updatedAt
         }, { onConflict: "user_id" });
 
+      if (key !== activeStorageKey) return;
       if (error) throw error;
 
-      localStorage.setItem(activeStorageKey, JSON.stringify(state));
+      localStorage.setItem(key, JSON.stringify(state));
       activeStateSource = "user";
       renderIntegrationStatus(`同期済み ${formatDateTime(updatedAt)}`);
     }
